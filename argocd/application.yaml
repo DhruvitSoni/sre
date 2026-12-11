@@ -1,0 +1,30 @@
+# GitOps option: instead of `helm upgrade` in CI, let Argo CD sync the chart from Git.
+# CI then only bumps image.tag in values.yaml and commits; Argo CD does the rollout.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: orders-api
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/YOUR_USER/sre-platform.git
+    targetRevision: main
+    path: helm/orders-api
+    helm:
+      valueFiles: [values.yaml]
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: orders
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+    retry:
+      limit: 3
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 2m

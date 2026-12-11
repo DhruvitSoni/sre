@@ -1,0 +1,61 @@
+# Bootstraps an Ubuntu VM with Docker and runs the whole observability stack on it.
+# Usage: ansible-playbook -i inventory.ini playbook.yml
+- name: Deploy SRE platform stack to a VM
+  hosts: monitoring
+  become: true
+  vars:
+    app_dir: /opt/sre-platform
+
+  tasks:
+    - name: Install prerequisites
+      ansible.builtin.apt:
+        name: [ca-certificates, curl, rsync]
+        state: present
+        update_cache: true
+
+    - name: Add Docker GPG key
+      ansible.builtin.get_url:
+        url: https://download.docker.com/linux/ubuntu/gpg
+        dest: /etc/apt/keyrings/docker.asc
+        mode: "0644"
+
+    - name: Add Docker apt repository
+      ansible.builtin.apt_repository:
+        repo: >-
+          deb [arch=amd64 signed-by=/etc/apt/keyrings/docker.asc]
+          https://download.docker.com/linux/ubuntu {{ ansible_distribution_release }} stable
+        state: present
+
+    - name: Install Docker Engine and Compose plugin
+      ansible.builtin.apt:
+        name: [docker-ce, docker-ce-cli, containerd.io, docker-compose-plugin]
+        state: present
+        update_cache: true
+
+    - name: Ensure Docker is running
+      ansible.builtin.service:
+        name: docker
+        state: started
+        enabled: true
+
+    - name: Copy project files
+      ansible.posix.synchronize:
+        src: ../
+        dest: "{{ app_dir }}/"
+        rsync_opts: ["--exclude=.git", "--exclude=terraform", "--exclude=.github"]
+
+    - name: Start the stack
+      ansible.builtin.command:
+        cmd: docker compose up -d --build
+        chdir: "{{ app_dir }}"
+      register: compose
+      changed_when: "'Started' in compose.stderr or 'Created' in compose.stderr"
+
+    - name: Wait for the app to be healthy
+      ansible.builtin.uri:
+        url: http://localhost:8000/health
+        status_code: 200
+      register: health
+      retries: 10
+      delay: 5
+      until: health.status == 200

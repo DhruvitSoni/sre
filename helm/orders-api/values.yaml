@@ -1,0 +1,51 @@
+replicaCount: 2
+
+image:
+  repository: 123456789012.dkr.ecr.ca-central-1.amazonaws.com/orders-api
+  tag: latest
+  pullPolicy: IfNotPresent
+
+env:
+  CHAOS_ENABLED: "false"
+  LOG_LEVEL: INFO
+
+service:
+  type: ClusterIP
+  port: 80
+  targetPort: 8000
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    memory: 256Mi
+
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 6
+  targetCPUUtilizationPercentage: 70
+
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+
+# Requires the Prometheus Operator CRDs (installed by kube-prometheus-stack)
+serviceMonitor:
+  enabled: true
+  interval: 15s
+  # Must match kube-prometheus-stack's serviceMonitorSelector
+  labels:
+    release: monitoring
+
+# Ship the SLO alert rules with the app (GitOps-friendly)
+prometheusRule:
+  enabled: true
+  labels:
+    release: monitoring
+
+ingress:
+  enabled: false
+  className: alb
+  host: orders.example.com

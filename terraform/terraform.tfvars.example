@@ -1,0 +1,3 @@
+region      = "ca-central-1"
+environment = "dev"
+github_repo = "YOUR_USER/sre-platform"

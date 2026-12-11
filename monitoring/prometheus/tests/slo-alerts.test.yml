@@ -1,0 +1,38 @@
+# Unit tests for alert rules:  promtool test rules monitoring/prometheus/tests/slo-alerts.test.yml
+rule_files:
+  - ../recording-rules.yml
+  - ../alert-rules.yml
+evaluation_interval: 30s
+
+tests:
+  # 20% errors for 90 minutes -> fast burn alert must fire
+  - interval: 30s
+    input_series:
+      - series: 'http_requests_total{job="orders-api",status="200",method="GET",path="/api/orders"}'
+        values: '0+80x200'
+      - series: 'http_requests_total{job="orders-api",status="500",method="GET",path="/api/orders"}'
+        values: '0+20x200'
+    alert_rule_test:
+      - eval_time: 90m
+        alertname: ErrorBudgetBurnFast
+        exp_alerts:
+          - exp_labels: {severity: critical, job: orders-api}
+            exp_annotations:
+              summary: "orders-api is burning its error budget fast"
+              description: "1h error ratio is 20% (SLO 99.5%)."
+              runbook_url: "https://github.com/YOUR_USER/sre-platform/blob/main/docs/runbooks/high-error-rate.md"
+
+  # 0.1% errors (inside the SLO) -> no alerts
+  - interval: 30s
+    input_series:
+      - series: 'http_requests_total{job="orders-api",status="200",method="GET",path="/api/orders"}'
+        values: '0+999x200'
+      - series: 'http_requests_total{job="orders-api",status="500",method="GET",path="/api/orders"}'
+        values: '0+1x200'
+    alert_rule_test:
+      - eval_time: 90m
+        alertname: ErrorBudgetBurnFast
+        exp_alerts: []
+      - eval_time: 90m
+        alertname: ErrorBudgetBurnSlow
+        exp_alerts: []

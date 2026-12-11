@@ -1,0 +1,28 @@
+{{- if .Values.prometheusRule.enabled }}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ include "orders-api.fullname" . }}-slo
+  labels:
+    {{- include "orders-api.labels" . | nindent 4 }}
+    {{- with .Values.prometheusRule.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  groups:
+    - name: orders-api-sli
+      rules:
+        - record: job:slo_error_ratio:rate5m
+          expr: sum by (job) (rate(http_requests_total{job="orders-api",status=~"5.."}[5m])) / sum by (job) (rate(http_requests_total{job="orders-api"}[5m]))
+        - record: job:slo_error_ratio:rate1h
+          expr: sum by (job) (rate(http_requests_total{job="orders-api",status=~"5.."}[1h])) / sum by (job) (rate(http_requests_total{job="orders-api"}[1h]))
+    - name: orders-api-slo
+      rules:
+        - alert: ErrorBudgetBurnFast
+          expr: job:slo_error_ratio:rate1h{job="orders-api"} > (14.4 * 0.005) and job:slo_error_ratio:rate5m{job="orders-api"} > (14.4 * 0.005)
+          for: 2m
+          labels:
+            severity: critical
+          annotations:
+            summary: orders-api is burning its error budget fast
+{{- end }}
